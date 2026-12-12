@@ -29,22 +29,28 @@ An end-to-end, reproducible research prototype and experimental evaluation platf
    docker compose build
    docker compose run --rm ml-service python /app/src/train_and_eval.py
    ```
-5. Start the full memory-tuned 6-container stack (~850 MiB total RAM):
+5. Build the React + Vite Zero Trust Portal bundle (`frontend/dist` is mounted directly into Nginx at `https://localhost`):
+   ```powershell
+   cd frontend
+   npm install
+   npm run build
+   cd ..
+   ```
+6. Start the full memory-tuned 6-container stack (~812 MiB peak RAM):
    ```powershell
    docker compose up -d
    ```
-6. Stream real 43-feature BATADAL telemetry scenarios & verify end-to-end:
+7. Run the complete reproducible Chapter 5 evaluation suite (`B0–B3` × `T1–T12`, Latency/CPU/RAM, 20-trial Revocation, and auto-generated 300-DPI figures + tables):
    ```powershell
-   # Replay normal C-Town operations or a real BATADAL cyber-attack (attack_8..attack_14)
-   .\.venv\Scripts\python.exe simulator\water_replay.py --scenario normal
-   .\.venv\Scripts\python.exe simulator\water_replay.py --scenario attack_10
-
-   # Run full Sprint 2 B3 verification (T10, T11, B2 vs B3, Supervisor Approval, Hard Invariants)
+   pwsh -File experiments\run_all_sprint4.ps1
+   ```
+8. Verify individual subsystems & live browser portal (`https://localhost`):
+   ```powershell
+   .\.venv\Scripts\python.exe simulator\verify_sprint3_ui.py
    .\.venv\Scripts\python.exe simulator\verify_sprint2_b3.py --attack attack_10
-
-   # Run Sprint 1 Security & PKI Milestone Suite (T1-T9, B1 vs B2 MAC Spoofing, Live Revocation)
    .\.venv\Scripts\python.exe simulator\client_mtls.py --milestone-demo
    ```
+   See `docs/DEFENSE_AND_DEMO_RUNBOOK.md` for the 5-minute live defense walkthrough and `docs/CHAPTER5_EXPERIMENTAL_RESULTS.md` for all generated thesis tables and figures.
 
 ## Repository Layout
 - `docs/` — Supervisor Scope Confirmation Sheet, Literature Matrix, Threat Model (`T1–T12`), 3-Member Team Split
