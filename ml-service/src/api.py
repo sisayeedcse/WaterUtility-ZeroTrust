@@ -282,3 +282,60 @@ def get_latest_risk():
 def reset():
     state.reset_buffers()
     return {"reset": True}
+
+
+RAW_DATA_DIR = Path(os.getenv("RAW_DATA_DIR", "/app/data/raw"))
+
+
+@app.post("/scenario/{scenario_name}")
+def trigger_batadal_scenario(scenario_name: str):
+    """One-click real 43-feature BATADAL scenario replay directly from the mounted official CSVs."""
+    from batadal_ground_truth import load_batadal_csv
+
+    window_len = 12
+    if scenario_name == "normal":
+        df = load_batadal_csv(RAW_DATA_DIR / "BATADAL_dataset03.csv", "dataset03")
+        seg = df.iloc[2000 : 2000 + window_len]
+        tag = "normal_c_town"
+    elif scenario_name == "benign_shift":
+        df = load_batadal_csv(RAW_DATA_DIR / "BATADAL_test_dataset.csv", "test")
+        normal_df = df[df["y_true"] == 0].reset_index(drop=True)
+        seg = normal_df.iloc[120 : 120 + window_len]
+        tag = "benign_demand_shift"
+    elif scenario_name.startswith("attack_"):
+        try:
+            atk_id = int(scenario_name.split("_")[1])
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid attack scenario id.")
+        df = load_batadal_csv(RAW_DATA_DIR / "BATADAL_test_dataset.csv", "test")
+        atk_idxs = df.index[df["attack_id"] == atk_id].tolist()
+        if not atk_idxs:
+            raise HTTPException(status_code=404, detail=f"Attack {atk_id} not found (valid: attack_8..attack_14).")
+        start_i = max(0, atk_idxs[0] - 4)
+        end_i = min(len(df), atk_idxs[0] + 16)
+        seg = df.iloc[start_i:end_i]
+        tag = f"batadal_attack_{atk_id}"
+    elif scenario_name == "manual_fault":
+        df = load_batadal_csv(RAW_DATA_DIR / "BATADAL_dataset03.csv", "dataset03")
+        seg = df.iloc[2000 : 2000 + window_len].copy()
+        seg.iloc[-4:, seg.columns.get_loc("S_PU3")] = 1.0
+        seg.iloc[-4:, seg.columns.get_loc("F_PU3")] = 95.0
+        seg.iloc[-4:, seg.columns.get_loc("P_J269")] = 11.5
+        seg.iloc[-4:, seg.columns.get_loc("L_T2")] = 7.8
+        seg.iloc[-4:, seg.columns.get_loc("P_J14")] = 55.0
+        tag = "manual_fault_injection"
+    else:
+        raise HTTPException(status_code=400, detail=f"Unknown scenario '{scenario_name}'.")
+
+    state.reset_buffers()
+    last = None
+    rows_list = list(seg.iterrows())
+    now_iso = datetime.now(timezone.utc).isoformat()
+    for idx, (_, r) in enumerate(rows_list):
+        snap = TelemetrySnapshot(
+            timestamp=now_iso,
+            scenario_tag=tag,
+            features={c: float(r[c]) for c in FEATURE_COLS},
+        )
+        last = _score_snapshot(snap, persist=(idx == len(rows_list) - 1))
+    return last

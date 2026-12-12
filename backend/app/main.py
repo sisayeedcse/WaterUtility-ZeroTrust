@@ -19,8 +19,11 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import SessionLocal, get_db
 from app.models import AccessLog, AnomalyLog, ApprovalRequest, Certificate, Device, MaintenanceWindow, User
+from app.services.keycloak_jwt import verify_bearer_token
+from app.services.ml_client import fetch_latest_process_risk
 from app.services.pep import PEPDecisionContext, enforce_zero_trust
 from app.services.pki_ca import generate_one_time_token, hash_token, regenerate_crl, sign_device_csr
+from app.services.x509_service import verify_client_cert_from_headers
 
 
 def seed_devices_from_manifest() -> None:
@@ -605,6 +608,191 @@ def approve_request(approval_id: str, request: Request, db: Session = Depends(ge
             "status": "APPROVED",
             "approval_token": raw_token,
             "expires_at": req.expires_at.isoformat(),
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# UI Session & Diagnostic Context (Does NOT grant OT data — reports verified identity/mTLS state)
+# ---------------------------------------------------------------------------
+@app.get("/api/me/context")
+def get_my_context(request: Request, db: Session = Depends(get_db)):
+    if request.headers.get("X-Proxy-Secret") != settings.PROXY_SHARED_SECRET:
+        raise HTTPException(status_code=403, detail="Requests must pass through Nginx gateway.")
+
+    user_ctx = verify_bearer_token(request.headers.get("Authorization"))
+    cert_ctx = verify_client_cert_from_headers(
+        request.headers.get("X-Client-Verify"),
+        request.headers.get("X-Client-Escaped-Cert"),
+    )
+
+    device_id = cert_ctx.subject_cn or "UNKNOWN"
+    device_status = "UNKNOWN"
+    cert_registry_status = "UNREGISTERED"
+    mac_address = None
+    if cert_ctx.sha256_fingerprint:
+        cert_row = (
+            db.query(Certificate)
+            .filter(Certificate.sha256_fingerprint == cert_ctx.sha256_fingerprint)
+            .first()
+        )
+        if cert_row and cert_row.device:
+            device_id = cert_row.device.device_id
+            device_status = cert_row.device.status
+            cert_registry_status = cert_row.status
+            mac_address = cert_row.device.mac_address
+
+    risk_ctx = fetch_latest_process_risk()
+    now = datetime.now(timezone.utc)
+    active_win = (
+        db.query(MaintenanceWindow)
+        .filter(
+            MaintenanceWindow.is_active.is_(True),
+            MaintenanceWindow.start_time <= now,
+            MaintenanceWindow.end_time >= now,
+        )
+        .first()
+    )
+
+    return {
+        "eval_mode": settings.EVAL_MODE,
+        "gateway_port": request.headers.get("X-Gateway-Port", "443"),
+        "user": {
+            "authenticated": user_ctx.authenticated,
+            "username": user_ctx.username,
+            "role": user_ctx.role,
+            "fresh_step_up": user_ctx.fresh_step_up,
+            "error": user_ctx.error,
+        },
+        "device": {
+            "presented": cert_ctx.presented,
+            "authenticated": cert_ctx.authenticated,
+            "certificate_valid": cert_ctx.certificate_valid and cert_registry_status == "VALID",
+            "device_id": device_id,
+            "status": device_status,
+            "cert_registry_status": cert_registry_status,
+            "sha256_fingerprint": cert_ctx.sha256_fingerprint,
+            "serial_number": cert_ctx.serial_number,
+            "not_after": cert_ctx.not_after.isoformat() if cert_ctx.not_after else None,
+            "mac_address": mac_address,
+            "cert_error": cert_ctx.error,
+        },
+        "process": {
+            "risk": risk_ctx.risk,
+            "score": risk_ctx.score,
+            "model_version": risk_ctx.model_version,
+            "stale": risk_ctx.stale,
+            "scenario_tag": (risk_ctx.raw_payload or {}).get("scenario_tag"),
+            "risk_thresholds": (risk_ctx.raw_payload or {}).get("risk_thresholds"),
+        },
+        "maintenance_window_active": active_win is not None,
+    }
+
+
+@app.get("/api/dashboard/summary")
+def get_dashboard_summary(request: Request, db: Session = Depends(get_db)):
+    ctx = enforce_zero_trust(request, db, resource="water/telemetry", action="read")
+    total_devices = db.query(Device).count()
+    active_devices = db.query(Device).filter(Device.status == "ACTIVE").count()
+    revoked_devices = db.query(Device).filter(Device.status == "REVOKED").count()
+    suspended_devices = db.query(Device).filter(Device.status == "SUSPENDED").count()
+    pending_approvals = db.query(ApprovalRequest).filter(ApprovalRequest.status == "PENDING").count()
+    total_requests = db.query(AccessLog).count()
+    allowed_requests = db.query(AccessLog).filter(AccessLog.opa_decision.in_(["ALLOW", "RESTRICT"])).count()
+    denied_requests = db.query(AccessLog).filter(AccessLog.opa_decision.in_(["DENY", "MANUAL_REVIEW", "STEP_UP_AUTH"])).count()
+
+    return _decision_envelope(
+        ctx,
+        {
+            "devices": {
+                "total": total_devices,
+                "active": active_devices,
+                "revoked": revoked_devices,
+                "suspended": suspended_devices,
+            },
+            "approvals": {"pending": pending_approvals},
+            "requests": {
+                "total": total_requests,
+                "allowed": allowed_requests,
+                "denied_or_gated": denied_requests,
+            },
+            "telemetry": _fetch_live_telemetry_snapshot(ctx),
+        },
+    )
+
+
+class TriggerScenarioPayload(BaseModel):
+    scenario: str
+
+
+@app.post("/api/simulator/scenario")
+def trigger_simulator_scenario(
+    payload: TriggerScenarioPayload,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Protected Admin/Supervisor endpoint to switch live BATADAL C-Town replay scenario."""
+    ctx = enforce_zero_trust(request, db, resource="governance/approvals", action="write")
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            r = client.post(f"{settings.ML_SERVICE_URL}/scenario/{payload.scenario}")
+            if r.status_code != 200:
+                raise HTTPException(status_code=r.status_code, detail=r.text)
+            ml_res = r.json()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"ML service unreachable: {exc}")
+    return _decision_envelope(ctx, {"scenario": payload.scenario, "ml_result": ml_res})
+
+
+@app.post("/api/governance/approvals/{approval_id}/reject")
+def reject_request(approval_id: str, request: Request, db: Session = Depends(get_db)):
+    ctx = enforce_zero_trust(request, db, resource="governance/approvals", action="write")
+    req = db.query(ApprovalRequest).filter(ApprovalRequest.id == approval_id).first()
+    if not req or req.status != "PENDING":
+        raise HTTPException(status_code=404, detail="Pending approval request not found.")
+    req.status = "REJECTED"
+    req.reviewed_by_username = ctx.user.username
+    req.reviewed_at = datetime.now(timezone.utc)
+    db.commit()
+    return _decision_envelope(ctx, {"approval_id": str(req.id), "status": "REJECTED"})
+
+
+@app.get("/api/audit/my-logs")
+def get_my_audit_logs(
+    request: Request,
+    limit: int = Query(default=30, ge=1, le=200),
+    db: Session = Depends(get_db),
+):
+    ctx = enforce_zero_trust(request, db, resource="water/telemetry", action="read")
+    rows = (
+        db.query(AccessLog)
+        .filter(AccessLog.username == ctx.user.username)
+        .order_by(AccessLog.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    return _decision_envelope(
+        ctx,
+        {
+            "count": len(rows),
+            "logs": [
+                {
+                    "request_id": r.request_id,
+                    "eval_mode": r.eval_mode,
+                    "device_id": r.device_id,
+                    "resource": r.resource,
+                    "action": r.action,
+                    "process_risk": r.process_risk,
+                    "anomaly_score": r.anomaly_score,
+                    "opa_decision": r.opa_decision,
+                    "reason_code": r.reason_code,
+                    "latency_total_ms": r.latency_total_ms,
+                    "created_at": r.created_at.isoformat(),
+                }
+                for r in rows
+            ],
         },
     )
 
