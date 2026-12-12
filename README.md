@@ -10,23 +10,40 @@ An end-to-end, reproducible research prototype and experimental evaluation platf
 
 > **Safety Notice:** This prototype runs exclusively in an isolated local Docker simulation. It is never connected to a live water utility or production PLC/SCADA network.
 
-## Quick Start (Sprint 1 — Core Security Spine)
+## Quick Start (Sprint 1 + Sprint 2 — Complete B3 Risk-Aware Zero Trust Backend)
 
-1. Generate the reproducible Local PKI (Root CA, Rogue CA, Server SAN cert, `DEV-001`, `DEV-002`, `DEV-003`, `DEV-EXP`, `.p12`, `ca.crl`):
-   ```bash
-   python pki/scripts/generate_pki.py
+1. Generate the reproducible Local PKI (`DEV-001`, `DEV-002`, `DEV-003`, `DEV-EXP`, Server SAN cert, `.p12`, `ca.crl`):
+   ```powershell
+   .\.venv\Scripts\python.exe pki\scripts\generate_pki.py
    ```
-2. Run OPA Rego policy unit tests (Hard Security Invariants):
-   ```bash
-   docker run --rm -v "${PWD}/opa/policies:/policies" openpolicyagent/opa:1.0.0 test /policies -v
+2. Download the official BATADAL benchmark datasets (`dataset03`, `dataset04`, `test_dataset` + attack tables):
+   ```powershell
+   .\.venv\Scripts\python.exe ml-service\src\download_batadal.py
    ```
-3. Start the memory-tuned stack (~2.1 GB RAM):
-   ```bash
-   docker compose up -d --build
+3. Run OPA Rego policy unit tests (10 Hard Security Invariants):
+   ```powershell
+   docker run --rm -v "${PWD}\opa\policies:/policies:ro" openpolicyagent/opa:1.0.0 test /policies -v
    ```
-4. Run the First Milestone verification demo (`DEV-001` ALLOW, Copied MAC / Wrong Key DENY, Unknown `DEV-003` DENY, Expired `DEV-EXP` DENY, Instant Revoke DENY):
-   ```bash
-   python simulator/client_mtls.py --milestone-demo
+4. Build & train the zero-leakage BATADAL ML models (`PCA-SPE + Isolation Forest Hybrid`) inside Docker:
+   ```powershell
+   docker compose build
+   docker compose run --rm ml-service python /app/src/train_and_eval.py
+   ```
+5. Start the full memory-tuned 6-container stack (~850 MiB total RAM):
+   ```powershell
+   docker compose up -d
+   ```
+6. Stream real 43-feature BATADAL telemetry scenarios & verify end-to-end:
+   ```powershell
+   # Replay normal C-Town operations or a real BATADAL cyber-attack (attack_8..attack_14)
+   .\.venv\Scripts\python.exe simulator\water_replay.py --scenario normal
+   .\.venv\Scripts\python.exe simulator\water_replay.py --scenario attack_10
+
+   # Run full Sprint 2 B3 verification (T10, T11, B2 vs B3, Supervisor Approval, Hard Invariants)
+   .\.venv\Scripts\python.exe simulator\verify_sprint2_b3.py --attack attack_10
+
+   # Run Sprint 1 Security & PKI Milestone Suite (T1-T9, B1 vs B2 MAC Spoofing, Live Revocation)
+   .\.venv\Scripts\python.exe simulator\client_mtls.py --milestone-demo
    ```
 
 ## Repository Layout

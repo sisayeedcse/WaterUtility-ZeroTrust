@@ -23,8 +23,8 @@ node_modules/
 frontend/dist/
 frontend/.vite/
 
-# Large Datasets & Raw Experiment Outputs
-ml-service/data/raw/*.csv
+# Large Datasets, Binary Model Pickles & Raw Experiment Outputs
+ml-service/data/raw/
 ml-service/artifacts/*.joblib
 experiments/results/*.csv
 experiments/results/*.json

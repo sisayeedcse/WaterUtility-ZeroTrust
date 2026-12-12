@@ -1,0 +1,478 @@
+{
+  "generated_at": "2026-12-12T07:38:51.631639+00:00",
+  "dataset_audit": {
+    "dataset03_train": {
+      "rows": 8761,
+      "start": "2014-01-06T00:00:00",
+      "end": "2015-01-06T00:00:00",
+      "missing_values": 0,
+      "duplicate_timestamps": 0,
+      "sampling_interval_seconds_mode": 3600.0,
+      "attack_rows": 0,
+      "attack_ratio": 0.0
+    },
+    "dataset04_val": {
+      "rows": 4177,
+      "start": "2016-07-04T00:00:00",
+      "end": "2016-12-25T00:00:00",
+      "missing_values": 0,
+      "duplicate_timestamps": 0,
+      "sampling_interval_seconds_mode": 3600.0,
+      "attack_rows": 492,
+      "attack_ratio": 0.1178
+    },
+    "test_dataset": {
+      "rows": 2089,
+      "start": "2017-01-04T00:00:00",
+      "end": "2017-04-01T00:00:00",
+      "missing_values": 0,
+      "duplicate_timestamps": 0,
+      "sampling_interval_seconds_mode": 3600.0,
+      "attack_rows": 407,
+      "attack_ratio": 0.1948
+    }
+  },
+  "feature_count_total": 115,
+  "pca_n_components": 17,
+  "window_size": 6,
+  "smooth_window": 3,
+  "models": {
+    "model_a_statistical_baseline": {
+      "type": "Unsupervised Univariate Z-Score Baseline (43 Raw Sensors)",
+      "risk_thresholds": {
+        "medium": 0.0952,
+        "high": 0.115
+      },
+      "validation_dataset04": {
+        "threshold": 0.115,
+        "precision": 0.8957,
+        "recall": 0.3841,
+        "f1_score": 0.5377,
+        "pr_auc": 0.5141,
+        "false_positive_rate": 0.006,
+        "confusion_matrix": {
+          "tn": 3658,
+          "fp": 22,
+          "fn": 303,
+          "tp": 189
+        },
+        "event_detection": {
+          "events_detected": 7,
+          "events_total": 7,
+          "event_recall": 1.0,
+          "mean_detection_delay_hours": 25.43,
+          "median_detection_delay_hours": 11.0,
+          "per_attack": {
+            "1": {
+              "detected": true,
+              "delay_hours": 0,
+              "duration_hours": 50
+            },
+            "2": {
+              "detected": true,
+              "delay_hours": 7,
+              "duration_hours": 24
+            },
+            "3": {
+              "detected": true,
+              "delay_hours": 44,
+              "duration_hours": 60
+            },
+            "4": {
+              "detected": true,
+              "delay_hours": 19,
+              "duration_hours": 94
+            },
+            "5": {
+              "detected": true,
+              "delay_hours": 6,
+              "duration_hours": 60
+            },
+            "6": {
+              "detected": true,
+              "delay_hours": 11,
+              "duration_hours": 94
+            },
+            "7": {
+              "detected": true,
+              "delay_hours": 91,
+              "duration_hours": 110
+            }
+          }
+        },
+        "inference_latency_ms_per_sample": 0.0003
+      },
+      "held_out_test_dataset": {
+        "threshold": 0.115,
+        "precision": 0.9208,
+        "recall": 0.2285,
+        "f1_score": 0.3661,
+        "pr_auc": 0.4499,
+        "false_positive_rate": 0.0048,
+        "confusion_matrix": {
+          "tn": 1669,
+          "fp": 8,
+          "fn": 314,
+          "tp": 93
+        },
+        "event_detection": {
+          "events_detected": 7,
+          "events_total": 7,
+          "event_recall": 1.0,
+          "mean_detection_delay_hours": 12.29,
+          "median_detection_delay_hours": 9.0,
+          "per_attack": {
+            "8": {
+              "detected": true,
+              "delay_hours": 20,
+              "duration_hours": 70
+            },
+            "9": {
+              "detected": true,
+              "delay_hours": 3,
+              "duration_hours": 65
+            },
+            "10": {
+              "detected": true,
+              "delay_hours": 0,
+              "duration_hours": 31
+            },
+            "11": {
+              "detected": true,
+              "delay_hours": 0,
+              "duration_hours": 31
+            },
+            "12": {
+              "detected": true,
+              "delay_hours": 38,
+              "duration_hours": 100
+            },
+            "13": {
+              "detected": true,
+              "delay_hours": 16,
+              "duration_hours": 80
+            },
+            "14": {
+              "detected": true,
+              "delay_hours": 9,
+              "duration_hours": 30
+            }
+          }
+        },
+        "inference_latency_ms_per_sample": 0.0003
+      }
+    },
+    "model_b1_isolation_forest": {
+      "type": "Unsupervised Compact Isolation Forest (50 Raw + Hydraulic Features)",
+      "risk_thresholds": {
+        "medium": 0.6953,
+        "high": 0.795
+      },
+      "validation_dataset04": {
+        "threshold": 0.795,
+        "precision": 0.4263,
+        "recall": 0.1646,
+        "f1_score": 0.2375,
+        "pr_auc": 0.2753,
+        "false_positive_rate": 0.0296,
+        "confusion_matrix": {
+          "tn": 3571,
+          "fp": 109,
+          "fn": 411,
+          "tp": 81
+        },
+        "event_detection": {
+          "events_detected": 7,
+          "events_total": 7,
+          "event_recall": 1.0,
+          "mean_detection_delay_hours": 12.29,
+          "median_detection_delay_hours": 14.0,
+          "per_attack": {
+            "1": {
+              "detected": true,
+              "delay_hours": 1,
+              "duration_hours": 50
+            },
+            "2": {
+              "detected": true,
+              "delay_hours": 17,
+              "duration_hours": 24
+            },
+            "3": {
+              "detected": true,
+              "delay_hours": 22,
+              "duration_hours": 60
+            },
+            "4": {
+              "detected": true,
+              "delay_hours": 19,
+              "duration_hours": 94
+            },
+            "5": {
+              "detected": true,
+              "delay_hours": 14,
+              "duration_hours": 60
+            },
+            "6": {
+              "detected": true,
+              "delay_hours": 12,
+              "duration_hours": 94
+            },
+            "7": {
+              "detected": true,
+              "delay_hours": 1,
+              "duration_hours": 110
+            }
+          }
+        },
+        "inference_latency_ms_per_sample": 0.0183
+      },
+      "held_out_test_dataset": {
+        "threshold": 0.795,
+        "precision": 0.4746,
+        "recall": 0.0688,
+        "f1_score": 0.1202,
+        "pr_auc": 0.2825,
+        "false_positive_rate": 0.0185,
+        "confusion_matrix": {
+          "tn": 1646,
+          "fp": 31,
+          "fn": 379,
+          "tp": 28
+        },
+        "event_detection": {
+          "events_detected": 7,
+          "events_total": 7,
+          "event_recall": 1.0,
+          "mean_detection_delay_hours": 27.0,
+          "median_detection_delay_hours": 20.0,
+          "per_attack": {
+            "8": {
+              "detected": true,
+              "delay_hours": 20,
+              "duration_hours": 70
+            },
+            "9": {
+              "detected": true,
+              "delay_hours": 22,
+              "duration_hours": 65
+            },
+            "10": {
+              "detected": true,
+              "delay_hours": 24,
+              "duration_hours": 31
+            },
+            "11": {
+              "detected": true,
+              "delay_hours": 2,
+              "duration_hours": 31
+            },
+            "12": {
+              "detected": true,
+              "delay_hours": 93,
+              "duration_hours": 100
+            },
+            "13": {
+              "detected": true,
+              "delay_hours": 16,
+              "duration_hours": 80
+            },
+            "14": {
+              "detected": true,
+              "delay_hours": 12,
+              "duration_hours": 30
+            }
+          }
+        },
+        "inference_latency_ms_per_sample": 0.0183
+      }
+    },
+    "model_b2_pca_iforest_hybrid_primary": {
+      "type": "Unsupervised PCA Hydraulic-Residual (SPE) + Isolation Forest Hybrid (Primary)",
+      "risk_thresholds": {
+        "medium": 0.2022,
+        "high": 0.23
+      },
+      "validation_dataset04": {
+        "threshold": 0.23,
+        "precision": 0.6941,
+        "recall": 0.4797,
+        "f1_score": 0.5673,
+        "pr_auc": 0.5966,
+        "false_positive_rate": 0.0283,
+        "confusion_matrix": {
+          "tn": 3576,
+          "fp": 104,
+          "fn": 256,
+          "tp": 236
+        },
+        "event_detection": {
+          "events_detected": 7,
+          "events_total": 7,
+          "event_recall": 1.0,
+          "mean_detection_delay_hours": 8.14,
+          "median_detection_delay_hours": 7.0,
+          "per_attack": {
+            "1": {
+              "detected": true,
+              "delay_hours": 0,
+              "duration_hours": 50
+            },
+            "2": {
+              "detected": true,
+              "delay_hours": 6,
+              "duration_hours": 24
+            },
+            "3": {
+              "detected": true,
+              "delay_hours": 22,
+              "duration_hours": 60
+            },
+            "4": {
+              "detected": true,
+              "delay_hours": 10,
+              "duration_hours": 94
+            },
+            "5": {
+              "detected": true,
+              "delay_hours": 7,
+              "duration_hours": 60
+            },
+            "6": {
+              "detected": true,
+              "delay_hours": 11,
+              "duration_hours": 94
+            },
+            "7": {
+              "detected": true,
+              "delay_hours": 1,
+              "duration_hours": 110
+            }
+          }
+        },
+        "inference_latency_ms_per_sample": 0.0224
+      },
+      "held_out_test_dataset": {
+        "threshold": 0.23,
+        "precision": 0.7833,
+        "recall": 0.3464,
+        "f1_score": 0.4804,
+        "pr_auc": 0.5787,
+        "false_positive_rate": 0.0233,
+        "confusion_matrix": {
+          "tn": 1638,
+          "fp": 39,
+          "fn": 266,
+          "tp": 141
+        },
+        "event_detection": {
+          "events_detected": 7,
+          "events_total": 7,
+          "event_recall": 1.0,
+          "mean_detection_delay_hours": 4.29,
+          "median_detection_delay_hours": 0.0,
+          "per_attack": {
+            "8": {
+              "detected": true,
+              "delay_hours": 20,
+              "duration_hours": 70
+            },
+            "9": {
+              "detected": true,
+              "delay_hours": 1,
+              "duration_hours": 65
+            },
+            "10": {
+              "detected": true,
+              "delay_hours": 0,
+              "duration_hours": 31
+            },
+            "11": {
+              "detected": true,
+              "delay_hours": 0,
+              "duration_hours": 31
+            },
+            "12": {
+              "detected": true,
+              "delay_hours": 0,
+              "duration_hours": 100
+            },
+            "13": {
+              "detected": true,
+              "delay_hours": 0,
+              "duration_hours": 80
+            },
+            "14": {
+              "detected": true,
+              "delay_hours": 9,
+              "duration_hours": 30
+            }
+          }
+        },
+        "inference_latency_ms_per_sample": 0.0224
+      }
+    },
+    "model_c_random_forest_conditional": {
+      "type": "Conditional Supervised Random Forest (Trained on dataset03 + 75% dataset04)",
+      "held_out_test_dataset": {
+        "threshold": 0.345,
+        "precision": 0.3239,
+        "recall": 0.0565,
+        "f1_score": 0.0962,
+        "pr_auc": 0.294,
+        "false_positive_rate": 0.0286,
+        "confusion_matrix": {
+          "tn": 1629,
+          "fp": 48,
+          "fn": 384,
+          "tp": 23
+        },
+        "event_detection": {
+          "events_detected": 5,
+          "events_total": 7,
+          "event_recall": 0.7143,
+          "mean_detection_delay_hours": 9.0,
+          "median_detection_delay_hours": 5.0,
+          "per_attack": {
+            "8": {
+              "detected": true,
+              "delay_hours": 10,
+              "duration_hours": 70
+            },
+            "9": {
+              "detected": false,
+              "delay_hours": null,
+              "duration_hours": 65
+            },
+            "10": {
+              "detected": true,
+              "delay_hours": 24,
+              "duration_hours": 31
+            },
+            "11": {
+              "detected": true,
+              "delay_hours": 5,
+              "duration_hours": 31
+            },
+            "12": {
+              "detected": true,
+              "delay_hours": 2,
+              "duration_hours": 100
+            },
+            "13": {
+              "detected": true,
+              "delay_hours": 4,
+              "duration_hours": 80
+            },
+            "14": {
+              "detected": false,
+              "delay_hours": null,
+              "duration_hours": 30
+            }
+          }
+        },
+        "inference_latency_ms_per_sample": 0.0316
+      }
+    }
+  }
+}

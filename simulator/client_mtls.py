@@ -110,7 +110,7 @@ def run_milestone_demo(host: str, kc_base: str) -> int:
     code, body = call_gateway(
         "GET", f"{base_443}/api/water/pump/status",
         token=tech_token, cert=dev_cert_pair("DEV-001"),
-        extra_headers={"X-Scenario-ID": "M1_VALID_443"},
+        extra_headers={"X-Eval-Mode": "B2", "X-Scenario-ID": "M1_VALID_443"},
     )
     check(
         "1. Valid Technician + DEV-001 Read (Port 443)",
@@ -122,7 +122,7 @@ def run_milestone_demo(host: str, kc_base: str) -> int:
     code, body = call_gateway(
         "GET", f"{base_8443}/api/water/pump/status",
         token=tech_token, cert=dev_cert_pair("DEV-001"),
-        extra_headers={"X-Scenario-ID": "M1_VALID_8443"},
+        extra_headers={"X-Eval-Mode": "B2", "X-Scenario-ID": "M1_VALID_8443"},
     )
     check(
         "2. Valid Technician + DEV-001 Read (Strict Port 8443)",
@@ -134,7 +134,7 @@ def run_milestone_demo(host: str, kc_base: str) -> int:
     code443, body443 = call_gateway(
         "GET", f"{base_443}/api/water/pump/status",
         token=tech_token, cert=None,
-        extra_headers={"X-Scenario-ID": "T2_NO_CERT"},
+        extra_headers={"X-Eval-Mode": "B2", "X-Scenario-ID": "T2_NO_CERT"},
     )
     code8443, _ = call_gateway(
         "GET", f"{base_8443}/api/water/pump/status",
@@ -151,7 +151,7 @@ def run_milestone_demo(host: str, kc_base: str) -> int:
     code443, body443 = call_gateway(
         "GET", f"{base_443}/api/water/pump/status",
         token=tech_token, cert=dev_cert_pair("DEV-003"),
-        extra_headers={"X-Scenario-ID": "T1_ROGUE_CA"},
+        extra_headers={"X-Eval-Mode": "B2", "X-Scenario-ID": "T1_ROGUE_CA"},
     )
     code8443, _ = call_gateway(
         "GET", f"{base_8443}/api/water/pump/status",
@@ -207,7 +207,7 @@ def run_milestone_demo(host: str, kc_base: str) -> int:
     code443, body443 = call_gateway(
         "GET", f"{base_443}/api/water/pump/status",
         token=tech_token, cert=dev_cert_pair("DEV-EXP"),
-        extra_headers={"X-Scenario-ID": "T5_EXPIRED_CERT"},
+        extra_headers={"X-Eval-Mode": "B2", "X-Scenario-ID": "T5_EXPIRED_CERT"},
     )
     reason443 = body443.get("detail", {}).get("reason_code") if isinstance(body443, dict) else body443
     check(
@@ -220,7 +220,7 @@ def run_milestone_demo(host: str, kc_base: str) -> int:
     code, body = call_gateway(
         "GET", f"{base_443}/api/audit/logs",
         token=tech_token, cert=dev_cert_pair("DEV-001"),
-        extra_headers={"X-Scenario-ID": "T7_UNAUTH_ROLE"},
+        extra_headers={"X-Eval-Mode": "B2", "X-Scenario-ID": "T7_UNAUTH_ROLE"},
     )
     reason = body.get("detail", {}).get("reason_code") if isinstance(body, dict) else body
     check(
@@ -233,7 +233,7 @@ def run_milestone_demo(host: str, kc_base: str) -> int:
     code, body = call_gateway(
         "PUT", f"{base_443}/api/water/pump/configuration",
         token=super_token, cert=dev_cert_pair("DEV-002"),
-        extra_headers={"X-Scenario-ID": "T8_UNAUTH_WRITE"},
+        extra_headers={"X-Eval-Mode": "B2", "X-Scenario-ID": "T8_UNAUTH_WRITE"},
         json_body={"setpoint_pressure_bar": 6.2},
     )
     reason = body.get("detail", {}).get("reason_code") if isinstance(body, dict) else body
@@ -247,12 +247,13 @@ def run_milestone_demo(host: str, kc_base: str) -> int:
     call_gateway(
         "POST", f"{base_443}/api/governance/windows/toggle",
         token=admin_token, cert=dev_cert_pair("DEV-002"),
+        extra_headers={"X-Eval-Mode": "B2"},
         json_body={"is_active": False},
     )
     code, body = call_gateway(
         "PUT", f"{base_443}/api/water/pump/configuration",
         token=tech_token, cert=dev_cert_pair("DEV-001"),
-        extra_headers={"X-Scenario-ID": "T9_OUTSIDE_WINDOW"},
+        extra_headers={"X-Eval-Mode": "B2", "X-Scenario-ID": "T9_OUTSIDE_WINDOW"},
         json_body={"setpoint_pressure_bar": 5.1},
     )
     reason = body.get("detail", {}).get("reason_code") if isinstance(body, dict) else body
@@ -260,6 +261,7 @@ def run_milestone_demo(host: str, kc_base: str) -> int:
     call_gateway(
         "POST", f"{base_443}/api/governance/windows/toggle",
         token=admin_token, cert=dev_cert_pair("DEV-002"),
+        extra_headers={"X-Eval-Mode": "B2"},
         json_body={"is_active": True},
     )
     check(
@@ -272,18 +274,19 @@ def run_milestone_demo(host: str, kc_base: str) -> int:
     rev_code, rev_body = call_gateway(
         "POST", f"{base_443}/api/devices/DEV-001/revoke",
         token=admin_token, cert=dev_cert_pair("DEV-002"),
-        extra_headers={"X-Scenario-ID": "T6_ADMIN_REVOKE"},
+        extra_headers={"X-Eval-Mode": "B2", "X-Scenario-ID": "T6_ADMIN_REVOKE"},
     )
     post_rev_code, post_rev_body = call_gateway(
         "GET", f"{base_443}/api/water/pump/status",
         token=tech_token, cert=dev_cert_pair("DEV-001"),
-        extra_headers={"X-Scenario-ID": "T6_REVOKED_RETRY"},
+        extra_headers={"X-Eval-Mode": "B2", "X-Scenario-ID": "T6_REVOKED_RETRY"},
     )
     post_reason = post_rev_body.get("detail", {}).get("reason_code") if isinstance(post_rev_body, dict) else post_rev_body
     # Restore DEV-001 so lab stays ready for demos
     call_gateway(
         "POST", f"{base_443}/api/devices/DEV-001/reactivate",
         token=admin_token, cert=dev_cert_pair("DEV-002"),
+        extra_headers={"X-Eval-Mode": "B2"},
     )
     check(
         "11. T6 Live Revoke DEV-001 -> Immediate Registry Block",
@@ -291,25 +294,34 @@ def run_milestone_demo(host: str, kc_base: str) -> int:
         f"Revoke HTTP {rev_code} | Next DEV-001 attempt: HTTP {post_rev_code} ({post_reason})",
     )
 
-    # 12. T12: ML Service Unavailable Fail-Safe in B3 mode (Write Denied, Read Fallback Allowed)
-    b3_write_code, b3_write_body = call_gateway(
-        "PUT", f"{base_443}/api/water/pump/configuration",
-        token=tech_token, cert=dev_cert_pair("DEV-001"),
-        extra_headers={"X-Eval-Mode": "B3", "X-Scenario-ID": "T12_ML_DOWN_WRITE"},
-        json_body={"setpoint_pressure_bar": 5.5},
-    )
-    b3_read_code, b3_read_body = call_gateway(
-        "GET", f"{base_443}/api/water/pump/status",
-        token=tech_token, cert=dev_cert_pair("DEV-001"),
-        extra_headers={"X-Eval-Mode": "B3", "X-Scenario-ID": "T12_ML_DOWN_READ"},
-    )
-    b3_w_reason = b3_write_body.get("detail", {}).get("reason_code") if isinstance(b3_write_body, dict) else b3_write_body
-    b3_r_reason = b3_read_body.get("reason_code") if isinstance(b3_read_body, dict) else b3_read_body
-    check(
-        "12. T12 ML Service Down Fail-Safe (B3: Write Denied, Read Fallback Allowed)",
-        b3_write_code == 403 and b3_w_reason == "ML_UNAVAILABLE_FAIL_SAFE_DENY" and b3_read_code == 200 and b3_r_reason == "ML_UNAVAILABLE_READ_FALLBACK",
-        f"Write: HTTP {b3_write_code} ({b3_w_reason}) | Read: HTTP {b3_read_code} ({b3_r_reason})",
-    )
+    # 12. T12: ML Service Unavailable Fail-Safe check (only runs when ml-service is offline; skipped when live)
+    h_code, h_body = call_gateway("GET", f"{base_443}/health", cert=dev_cert_pair("DEV-001"))
+    ml_online = isinstance(h_body, dict) and h_body.get("ml_ok") is True
+    if not ml_online:
+        b3_write_code, b3_write_body = call_gateway(
+            "PUT", f"{base_443}/api/water/pump/configuration",
+            token=tech_token, cert=dev_cert_pair("DEV-001"),
+            extra_headers={"X-Eval-Mode": "B3", "X-Scenario-ID": "T12_ML_DOWN_WRITE"},
+            json_body={"setpoint_pressure_bar": 5.5},
+        )
+        b3_read_code, b3_read_body = call_gateway(
+            "GET", f"{base_443}/api/water/pump/status",
+            token=tech_token, cert=dev_cert_pair("DEV-001"),
+            extra_headers={"X-Eval-Mode": "B3", "X-Scenario-ID": "T12_ML_DOWN_READ"},
+        )
+        b3_w_reason = b3_write_body.get("detail", {}).get("reason_code") if isinstance(b3_write_body, dict) else b3_write_body
+        b3_r_reason = b3_read_body.get("reason_code") if isinstance(b3_read_body, dict) else b3_read_body
+        check(
+            "12. T12 ML Service Down Fail-Safe (B3: Write Denied, Read Fallback Allowed)",
+            b3_write_code == 403 and b3_w_reason == "ML_UNAVAILABLE_FAIL_SAFE_DENY" and b3_read_code == 200 and b3_r_reason == "ML_UNAVAILABLE_READ_FALLBACK",
+            f"Write: HTTP {b3_write_code} ({b3_w_reason}) | Read: HTTP {b3_read_code} ({b3_r_reason})",
+        )
+    else:
+        check(
+            "12. ML Risk Service Online (use verify_sprint2_b3.py for full B3 + T10/T11/T12 suite)",
+            True,
+            "ml-service is online (ml_ok=True); run `docker compose stop ml-service` to exercise T12 fail-safe.",
+        )
 
     # 13. Audit Log Completeness Verification
     log_code, log_body = call_gateway(

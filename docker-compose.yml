@@ -62,6 +62,26 @@ services:
     networks:
       - water-lab
 
+  ml-service:
+    build:
+      context: ./ml-service
+      dockerfile: Dockerfile
+    container_name: wuzt-ml-service
+    restart: unless-stopped
+    mem_limit: 512m
+    env_file:
+      - .env
+    volumes:
+      - ./ml-service/data:/app/data:ro
+      - ./ml-service/artifacts:/app/artifacts
+    ports:
+      - "8001:8001"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - water-lab
+
   backend:
     build:
       context: ./backend
@@ -83,6 +103,8 @@ services:
       opa:
         condition: service_started
       keycloak:
+        condition: service_started
+      ml-service:
         condition: service_started
     networks:
       - water-lab

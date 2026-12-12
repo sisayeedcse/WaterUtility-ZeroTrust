@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import Any
 
 import httpx
 
@@ -21,11 +22,18 @@ class ProcessRiskContext:
     model_version: str | None = None
     stale: bool = True
     error: str | None = None
+    raw_payload: dict[str, Any] | None = None
 
 
 def fetch_latest_process_risk() -> ProcessRiskContext:
+    timeout = httpx.Timeout(
+        connect=0.5,
+        read=settings.ML_RISK_TIMEOUT_SECONDS,
+        write=0.5,
+        pool=0.5,
+    )
     try:
-        with httpx.Client(timeout=settings.ML_RISK_TIMEOUT_SECONDS) as client:
+        with httpx.Client(timeout=timeout) as client:
             resp = client.get(f"{settings.ML_SERVICE_URL}/risk/latest")
             resp.raise_for_status()
             data = resp.json()
@@ -58,4 +66,5 @@ def fetch_latest_process_risk() -> ProcessRiskContext:
         model_version=data.get("model_version"),
         stale=False,
         error=None,
+        raw_payload=data,
     )

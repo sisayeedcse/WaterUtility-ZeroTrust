@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import SessionLocal, get_db
-from app.models import AccessLog, ApprovalRequest, Certificate, Device, MaintenanceWindow, User
+from app.models import AccessLog, AnomalyLog, ApprovalRequest, Certificate, Device, MaintenanceWindow, User
 from app.services.pep import PEPDecisionContext, enforce_zero_trust
 from app.services.pki_ca import generate_one_time_token, hash_token, regenerate_crl, sign_device_csr
 
@@ -123,13 +123,67 @@ def health(db: Session = Depends(get_db)):
     except Exception:
         opa_ok = False
 
+    ml_ok = False
+    try:
+        with httpx.Client(timeout=1.0) as client:
+            r = client.get(f"{settings.ML_SERVICE_URL}/health")
+            ml_ok = r.status_code == 200 and r.json().get("model_loaded", False)
+    except Exception:
+        ml_ok = False
+
     return {
         "status": "healthy" if (db_ok and opa_ok) else "degraded",
         "eval_mode": settings.EVAL_MODE,
         "db_ok": db_ok,
         "opa_ok": opa_ok,
+        "ml_ok": ml_ok,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
+
+
+def _format_telemetry_from_ml(body: dict[str, Any] | None) -> dict[str, Any]:
+    """Formats real 43-feature BATADAL replay telemetry from the already-fetched ML payload."""
+    if isinstance(body, dict) and isinstance(body.get("latest_telemetry"), dict):
+        tele = body["latest_telemetry"]
+        return {
+            "source": "batadal_replay_live",
+            "scenario_tag": body.get("scenario_tag"),
+            "telemetry_ts": body.get("telemetry_ts"),
+            "pressure_j269_m": tele.get("P_J269"),
+            "pressure_j300_m": tele.get("P_J300"),
+            "pressure_j14_m": tele.get("P_J14"),
+            "pressure_j422_m": tele.get("P_J422"),
+            "flow_pu1_lps": tele.get("F_PU1"),
+            "flow_pu2_lps": tele.get("F_PU2"),
+            "flow_pu3_lps": tele.get("F_PU3"),
+            "flow_v2_lps": tele.get("F_V2"),
+            "tank_levels_m": {f"T{i}": tele.get(f"L_T{i}") for i in range(1, 8)},
+            "pump_pu1_status": tele.get("S_PU1"),
+            "pump_pu2_status": tele.get("S_PU2"),
+            "pump_pu3_status": tele.get("S_PU3"),
+            "pump_pu7_status": tele.get("S_PU7"),
+            "pump_pu10_status": tele.get("S_PU10"),
+            "valve_v2_status": tele.get("S_V2"),
+            "top_deviating_sensors": body.get("top_deviating_sensors", []),
+            "setpoint_pressure_bar": SIMULATED_WATER_STATE["setpoint_pressure_bar"],
+        }
+    return {"source": "local_fallback_state", **SIMULATED_WATER_STATE}
+
+
+def _fetch_live_telemetry_snapshot(ctx: PEPDecisionContext) -> dict[str, Any]:
+    """Reuses PEP's already-fetched ML payload (zero duplicate HTTP calls; instant fallback if ML down)."""
+    if ctx.process_risk.raw_payload is not None:
+        return _format_telemetry_from_ml(ctx.process_risk.raw_payload)
+    if ctx.eval_mode == "B3" and ctx.process_risk.stale:
+        return {"source": "local_fallback_state", **SIMULATED_WATER_STATE}
+    try:
+        with httpx.Client(timeout=httpx.Timeout(connect=0.3, read=0.5, write=0.3, pool=0.3)) as client:
+            r = client.get(f"{settings.ML_SERVICE_URL}/risk/latest")
+            if r.status_code == 200:
+                return _format_telemetry_from_ml(r.json())
+    except Exception:
+        pass
+    return {"source": "local_fallback_state", **SIMULATED_WATER_STATE}
 
 
 def _decision_envelope(ctx: PEPDecisionContext, payload: dict[str, Any]) -> dict[str, Any]:
@@ -150,38 +204,92 @@ def _decision_envelope(ctx: PEPDecisionContext, payload: dict[str, Any]) -> dict
 
 
 # ---------------------------------------------------------------------------
-# Protected Water Utility OT Endpoints (Read Monitoring)
+# Protected Water Utility OT Endpoints (Read Monitoring — Live BATADAL Telemetry)
 # ---------------------------------------------------------------------------
+@app.get("/api/water/telemetry")
+def get_water_telemetry(request: Request, db: Session = Depends(get_db)):
+    ctx = enforce_zero_trust(request, db, resource="water/telemetry", action="read")
+    return _decision_envelope(ctx, _fetch_live_telemetry_snapshot(ctx))
+
+
 @app.get("/api/water/pump/status")
 def get_pump_status(request: Request, db: Session = Depends(get_db)):
     ctx = enforce_zero_trust(request, db, resource="water/pump/status", action="read")
-    return _decision_envelope(
-        ctx,
-        {
-            "pump_pu1_status": SIMULATED_WATER_STATE["pump_pu1_status"],
-            "flow_pu1_lps": SIMULATED_WATER_STATE["flow_pu1_lps"],
-            "pressure_j269_m": SIMULATED_WATER_STATE["pressure_j269_m"],
-            "tank_t1_level_m": SIMULATED_WATER_STATE["tank_t1_level_m"],
-        },
-    )
+    snap = _fetch_live_telemetry_snapshot(ctx)
+    return _decision_envelope(ctx, snap)
 
 
 @app.get("/api/water/pressure")
 def get_water_pressure(request: Request, db: Session = Depends(get_db)):
     ctx = enforce_zero_trust(request, db, resource="water/pressure", action="read")
-    return _decision_envelope(ctx, {"pressure_j269_m": SIMULATED_WATER_STATE["pressure_j269_m"]})
+    snap = _fetch_live_telemetry_snapshot(ctx)
+    return _decision_envelope(
+        ctx,
+        {
+            "source": snap.get("source"),
+            "pressure_j269_m": snap.get("pressure_j269_m"),
+            "pressure_j300_m": snap.get("pressure_j300_m"),
+            "pressure_j14_m": snap.get("pressure_j14_m"),
+            "pressure_j422_m": snap.get("pressure_j422_m"),
+        },
+    )
 
 
 @app.get("/api/water/flow")
 def get_water_flow(request: Request, db: Session = Depends(get_db)):
     ctx = enforce_zero_trust(request, db, resource="water/flow", action="read")
-    return _decision_envelope(ctx, {"flow_pu1_lps": SIMULATED_WATER_STATE["flow_pu1_lps"]})
+    snap = _fetch_live_telemetry_snapshot(ctx)
+    return _decision_envelope(
+        ctx,
+        {
+            "source": snap.get("source"),
+            "flow_pu1_lps": snap.get("flow_pu1_lps"),
+            "flow_pu2_lps": snap.get("flow_pu2_lps"),
+            "flow_pu3_lps": snap.get("flow_pu3_lps"),
+            "flow_v2_lps": snap.get("flow_v2_lps"),
+        },
+    )
 
 
 @app.get("/api/water/tanks")
 def get_water_tanks(request: Request, db: Session = Depends(get_db)):
     ctx = enforce_zero_trust(request, db, resource="water/tanks", action="read")
-    return _decision_envelope(ctx, {"tank_t1_level_m": SIMULATED_WATER_STATE["tank_t1_level_m"]})
+    snap = _fetch_live_telemetry_snapshot(ctx)
+    return _decision_envelope(
+        ctx,
+        {
+            "source": snap.get("source"),
+            "tank_levels_m": snap.get("tank_levels_m", {"T1": snap.get("tank_t1_level_m")}),
+        },
+    )
+
+
+@app.get("/api/ml/anomalies")
+def get_recent_anomalies(
+    request: Request,
+    limit: int = Query(default=30, ge=1, le=200),
+    db: Session = Depends(get_db),
+):
+    ctx = enforce_zero_trust(request, db, resource="water/telemetry", action="read")
+    rows = db.query(AnomalyLog).order_by(AnomalyLog.created_at.desc()).limit(limit).all()
+    return _decision_envelope(
+        ctx,
+        {
+            "count": len(rows),
+            "anomalies": [
+                {
+                    "telemetry_ts": r.telemetry_ts.isoformat(),
+                    "anomaly_score": r.anomaly_score,
+                    "risk_level": r.risk_level,
+                    "model_version": r.model_version,
+                    "scenario_tag": r.scenario_tag,
+                    "inference_ms": r.inference_ms,
+                    "created_at": r.created_at.isoformat(),
+                }
+                for r in rows
+            ],
+        },
+    )
 
 
 # ---------------------------------------------------------------------------
