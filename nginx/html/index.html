@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Water Utility Zero Trust Gateway</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 4rem auto; padding: 0 1.5rem; color: #1e293b; }
+    code { background: #f1f5f9; padding: 2px 6px; border-radius: 4px; }
+    .badge { display: inline-block; background: #0f766e; color: white; padding: 4px 10px; border-radius: 999px; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <span class="badge">Sprint 1 — Core Security Spine Active</span>
+  <h1>Water Utility Zero Trust Security Gateway</h1>
+  <p>Nginx dual-port mTLS gateway is online:</p>
+  <ul>
+    <li><strong>Port 443:</strong> Audited Portal &amp; API Gateway (<code>/api/*</code>, <code>/health</code>, <code>/docs</code>)</li>
+    <li><strong>Port 8443:</strong> Strict Transport-Layer mTLS Gateway (requires valid Root CA client certificate)</li>
+  </ul>
+  <p>The React Technician &amp; Admin Dashboard (Sprint 3) will mount here at <code>/</code>.</p>
+</body>
+</html>

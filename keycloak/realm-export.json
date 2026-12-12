@@ -1,0 +1,110 @@
+{
+  "realm": "water-utility",
+  "enabled": true,
+  "displayName": "Water Utility Zero Trust IAM",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "sslRequired": "none",
+  "accessTokenLifespan": 900,
+  "roles": {
+    "realm": [
+      {
+        "name": "ADMIN",
+        "description": "User, Device Enrollment, Certificate Revocation, Policy and Window Management"
+      },
+      {
+        "name": "TECHNICIAN",
+        "description": "Remote Water OT Monitoring and Authorized Maintenance Operations"
+      },
+      {
+        "name": "SUPERVISOR",
+        "description": "Monitoring, Risk Review, and Sensitive Operation Approval"
+      }
+    ]
+  },
+  "users": [
+    {
+      "username": "admin1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "System",
+      "lastName": "Administrator",
+      "email": "admin1@waterlab.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Admin@1234",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["ADMIN"]
+    },
+    {
+      "username": "technician1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Field",
+      "lastName": "Technician",
+      "email": "technician1@waterlab.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Tech@1234",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["TECHNICIAN"]
+    },
+    {
+      "username": "supervisor1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Operations",
+      "lastName": "Supervisor",
+      "email": "supervisor1@waterlab.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Super@1234",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["SUPERVISOR"]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "water-portal",
+      "name": "Water Utility React Portal (OIDC Auth Code + PKCE)",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "https://localhost/*",
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": ["+"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    },
+    {
+      "clientId": "water-cli",
+      "name": "Automated Lab Benchmark & Simulation Client",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["https://localhost/*"],
+      "webOrigins": ["+"]
+    }
+  ]
+}

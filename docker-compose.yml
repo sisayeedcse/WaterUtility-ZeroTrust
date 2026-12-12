@@ -1,0 +1,114 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: wuzt-postgres
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-appuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-WaterZeroTrustDB_Lab2026!}
+      POSTGRES_DB: ${POSTGRES_DB:-water_utility_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-appuser} -d ${POSTGRES_DB:-water_utility_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - water-lab
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: wuzt-keycloak
+    restart: unless-stopped
+    mem_limit: 768m
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-kcadmin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:-KeycloakAdmin_Lab2026!}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://db:5432/keycloak_db
+      KC_DB_USERNAME: ${POSTGRES_USER:-appuser}
+      KC_DB_PASSWORD: ${POSTGRES_PASSWORD:-WaterZeroTrustDB_Lab2026!}
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      JAVA_OPTS_APPEND: "-Xms256m -Xmx512m"
+    volumes:
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - water-lab
+
+  opa:
+    image: openpolicyagent/opa:1.0.0
+    container_name: wuzt-opa
+    restart: unless-stopped
+    mem_limit: 128m
+    command:
+      - "run"
+      - "--server"
+      - "--addr=0.0.0.0:8181"
+      - "/policies"
+    volumes:
+      - ./opa/policies:/policies:ro
+    ports:
+      - "8181:8181"
+    networks:
+      - water-lab
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: wuzt-backend
+    restart: unless-stopped
+    mem_limit: 384m
+    env_file:
+      - .env
+    volumes:
+      - ./pki:/app/pki
+    # Intentionally NOT publishing port 8000 to host:
+    # All external requests MUST traverse Nginx mTLS gateway.
+    expose:
+      - "8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      opa:
+        condition: service_started
+      keycloak:
+        condition: service_started
+    networks:
+      - water-lab
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: wuzt-nginx
+    restart: unless-stopped
+    mem_limit: 64m
+    ports:
+      - "443:443"
+      - "8443:8443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/html:/usr/share/nginx/html:ro
+      - ./pki/server:/etc/nginx/certs:ro
+      - ./pki/ca:/etc/nginx/ca:ro
+    depends_on:
+      backend:
+        condition: service_started
+    networks:
+      - water-lab
+
+volumes:
+  postgres_data:
+
+networks:
+  water-lab:
+    driver: bridge
